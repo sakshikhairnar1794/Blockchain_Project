@@ -1,0 +1,6 @@
+productId,productName,manufacturerName,batchNumber,manufactureDate,expiryDate,batchQuantity
+PROD-001,Paracetamol 500mg,ABC Pharma Ltd,BATCH-2024-A1,2024-01-15,2026-01-15,500
+PROD-002,Aspirin 100mg,ABC Pharma Ltd,BATCH-2024-A2,2024-01-20,2026-01-20,750
+PROD-003,Vitamin C 250mg,HealthCorp India,BATCH-2024-B1,2024-02-01,2026-02-01,1000
+PROD-004,Ibuprofen 400mg,MediTech Pvt Ltd,BATCH-2024-B2,2024-02-10,2025-08-10,300
+PROD-005,Amoxicillin 500mg,ABC Pharma Ltd,BATCH-2024-C1,2024-03-01,2025-09-01,200

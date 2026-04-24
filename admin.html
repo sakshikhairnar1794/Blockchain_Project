@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ChainVerify — Admin Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/web3@1.10.0/dist/web3.min.js"></script>
+<style>
+  :root {
+    --primary:#4F6EF7; --primary-dk:#3A56D4; --bg:#F8F9FC; --card:#FFFFFF;
+    --text:#1A1A1A; --muted:#6B7280; --border:#E5E7EB; --success:#22C55E;
+    --success-bg:#F0FDF4; --error:#EF4444; --error-bg:#FEF2F2;
+    --warn:#F59E0B; --warn-bg:#FFFBEB; --shadow:0 2px 12px rgba(0,0,0,0.07);
+    --radius:14px; --radius-sm:8px;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+  nav { background:var(--card); border-bottom:1px solid var(--border); padding:0 24px; height:60px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+  .nav-logo { font-family:'Syne',sans-serif; font-weight:800; font-size:20px; color:var(--primary); }
+  .nav-logo span { color:var(--text); }
+  .nav-links { display:flex; gap:8px; }
+  .nav-links a { text-decoration:none; color:var(--muted); font-size:14px; font-weight:500; padding:6px 14px; border-radius:var(--radius-sm); }
+  .nav-links a:hover { background:var(--bg); color:var(--text); }
+  .nav-links a.active { background:var(--primary); color:#fff; }
+
+  main { max-width:900px; margin:40px auto; padding:0 16px; }
+  .page-title { font-family:'Syne',sans-serif; font-size:28px; font-weight:800; margin-bottom:6px; letter-spacing:-0.5px; }
+  .page-sub { color:var(--muted); font-size:15px; margin-bottom:28px; }
+
+  /* STATS */
+  .stats-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:20px; }
+  .stat-card { background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:20px; }
+  .stat-num { font-family:'Syne',sans-serif; font-size:28px; font-weight:800; }
+  .stat-label { font-size:12px; color:var(--muted); margin-top:4px; text-transform:uppercase; letter-spacing:0.4px; }
+
+  .card { background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:24px; margin-bottom:16px; border:1px solid var(--border); }
+  .card-title { font-family:'Syne',sans-serif; font-weight:700; font-size:15px; margin-bottom:18px; display:flex; align-items:center; justify-content:space-between; }
+  .card-title-left { display:flex; align-items:center; gap:8px; }
+
+  /* TABLE */
+  .table-wrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { padding:10px 12px; text-align:left; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.4px; color:var(--muted); border-bottom:1.5px solid var(--border); background:var(--bg); }
+  td { padding:10px 12px; border-bottom:1px solid var(--border); vertical-align:top; }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:#FAFAFA; }
+  code { font-family:'DM Mono',monospace; font-size:12px; background:var(--bg); padding:2px 6px; border-radius:4px; }
+
+  .badge { display:inline-block; padding:3px 10px; border-radius:100px; font-size:11px; font-weight:600; }
+  .badge-pending { background:#F3F4F6; color:var(--muted); }
+  .badge-resolved { background:var(--success-bg); color:var(--success); }
+  .badge-suspicious { background:var(--warn-bg); color:var(--warn); }
+  .badge-fake { background:var(--error-bg); color:var(--error); }
+  .badge-genuine { background:var(--success-bg); color:var(--success); }
+
+  .action-btn { padding:4px 10px; border:none; border-radius:4px; font-size:12px; cursor:pointer; font-family:'DM Sans',sans-serif; }
+  .action-resolve { background:var(--success-bg); color:var(--success); }
+  .action-delete { background:var(--error-bg); color:var(--error); }
+
+  /* FORM */
+  .inline-form { display:flex; gap:10px; align-items:flex-end; }
+  .form-group { display:flex; flex-direction:column; gap:5px; flex:1; }
+  label { font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.4px; color:var(--muted); }
+  input[type="text"] { padding:9px 12px; border:1.5px solid var(--border); border-radius:var(--radius-sm); font-size:14px; outline:none; background:var(--bg); width:100%; }
+  input:focus { border-color:var(--primary); }
+  .btn { padding:10px 18px; border:none; border-radius:var(--radius-sm); font-size:14px; font-weight:500; cursor:pointer; font-family:'DM Sans',sans-serif; white-space:nowrap; }
+  .btn-primary { background:var(--primary); color:#fff; }
+  .btn-primary:hover { background:var(--primary-dk); }
+
+  #wallet-status { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); margin-bottom:20px; padding:10px 16px; background:var(--card); border-radius:var(--radius-sm); border:1px solid var(--border); }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--error); flex-shrink:0; }
+  .dot.connected { background:var(--success); }
+
+  /* SCAN LOG */
+  .scan-item { display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--border); font-size:13px; }
+  .scan-item:last-child { border-bottom:none; }
+
+  /* TABS */
+  .tabs { display:flex; gap:0; margin-bottom:16px; background:var(--card); border-radius:var(--radius-sm); border:1px solid var(--border); overflow:hidden; }
+  .tab { flex:1; padding:10px; text-align:center; cursor:pointer; font-size:13px; font-weight:500; color:var(--muted); border:none; background:transparent; font-family:'DM Sans',sans-serif; }
+  .tab.active { background:var(--primary); color:#fff; }
+
+  .empty-state { text-align:center; padding:40px; color:var(--muted); font-size:14px; }
+
+  #toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(80px); background:var(--text); color:#fff; padding:11px 20px; border-radius:100px; font-size:14px; z-index:999; transition:transform 0.3s; }
+  #toast.show { transform:translateX(-50%) translateY(0); }
+
+  @media(max-width:600px){ .stats-grid { grid-template-columns:1fr 1fr; } .inline-form { flex-direction:column; } }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">Chain<span>Verify</span></div>
+  <div class="nav-links">
+    <a href="index.html">Verify</a>
+    <a href="manufacturer.html">Manufacturer</a>
+    <a href="admin.html" class="active">Admin</a>
+  </div>
+</nav>
+
+<main>
+  <h1 class="page-title">Admin Dashboard</h1>
+  <p class="page-sub">Monitor complaints, scan activity, and manage manufacturers.</p>
+
+  <div id="wallet-status">
+    <div class="dot" id="wallet-dot"></div>
+    <span id="wallet-text">Connecting to MetaMask…</span>
+  </div>
+
+  <!-- STATS OVERVIEW -->
+  <div class="stats-grid">
+    <div class="stat-card">
+      <div class="stat-num" id="stat-complaints">—</div>
+      <div class="stat-label">Total Complaints</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="stat-pending">—</div>
+      <div class="stat-label">Pending</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="stat-scans">—</div>
+      <div class="stat-label">Total Scans</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-num" id="stat-fake">—</div>
+      <div class="stat-label">Fake Detections</div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('complaints')">🚨 Complaints</button>
+    <button class="tab" onclick="switchTab('scans')">📊 Scan Logs</button>
+    <button class="tab" onclick="switchTab('manufacturers')">🏭 Manufacturers</button>
+  </div>
+
+  <!-- ── COMPLAINTS ── -->
+  <div id="tab-complaints">
+    <div class="card">
+      <div class="card-title">
+        <div class="card-title-left">🚨 Complaint Reports</div>
+        <button class="btn btn-primary" onclick="loadComplaints()" style="font-size:12px;padding:6px 14px;">↻ Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Product ID</th>
+              <th>Description</th>
+              <th>Location</th>
+              <th>Timestamp</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="complaints-table-body">
+            <tr><td colspan="7"><div class="empty-state">Loading…</div></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── SCAN LOGS ── -->
+  <div id="tab-scans" style="display:none;">
+    <div class="card">
+      <div class="card-title">
+        <div class="card-title-left">📊 Recent Scan Activity</div>
+        <button class="btn btn-primary" onclick="loadScanLogs()" style="font-size:12px;padding:6px 14px;">↻ Refresh</button>
+      </div>
+      <div id="scan-log-content"><div class="empty-state">Loading…</div></div>
+    </div>
+  </div>
+
+  <!-- ── MANUFACTURERS ── -->
+  <div id="tab-manufacturers" style="display:none;">
+    <div class="card">
+      <div class="card-title">🏭 Add Manufacturer</div>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:16px;">Only the admin wallet can approve manufacturer wallets on the blockchain.</p>
+      <div class="inline-form">
+        <div class="form-group">
+          <label>Wallet Address (0x…)</label>
+          <input type="text" id="mfr-wallet" placeholder="0x1234…abcd"/>
+        </div>
+        <div class="form-group">
+          <label>Company Name</label>
+          <input type="text" id="mfr-name" placeholder="ABC Pharma Ltd"/>
+        </div>
+        <button class="btn btn-primary" onclick="addManufacturer()">Add</button>
+      </div>
+      <div id="mfr-result" style="margin-top:12px;font-size:13px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Product Verification (Admin Read)</div>
+      <div class="inline-form">
+        <div class="form-group">
+          <label>Product ID to Check</label>
+          <input type="text" id="admin-pid" placeholder="PROD-001"/>
+        </div>
+        <button class="btn btn-primary" onclick="adminVerify()">Check</button>
+      </div>
+      <div id="admin-verify-result" style="margin-top:12px;font-size:14px;"></div>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script src="app.js"></script>
+<script>
+let web3, contract, userAccount;
+
+window.addEventListener("load", async () => {
+  if (!window.ethereum) { setStatus(false,"MetaMask not found."); return; }
+  try {
+    const accs = await window.ethereum.request({ method:"eth_requestAccounts" });
+    userAccount = accs[0];
+    web3 = new Web3(window.ethereum);
+    contract = new web3.eth.Contract(CONTRACT_ABI, CONTRACT_ADDRESS);
+    setStatus(true, `Connected: ${userAccount.slice(0,6)}…${userAccount.slice(-4)}`);
+    loadAll();
+  } catch(e) { setStatus(false,"MetaMask refused."); }
+});
+
+function setStatus(ok,msg) {
+  document.getElementById("wallet-dot").className = "dot"+(ok?" connected":"");
+  document.getElementById("wallet-text").textContent = msg;
+}
+
+function switchTab(tab) {
+  ["complaints","scans","manufacturers"].forEach(t => {
+    document.getElementById("tab-"+t).style.display = t===tab?"block":"none";
+  });
+  document.querySelectorAll(".tab").forEach((el,i) => {
+    el.classList.toggle("active",["complaints","scans","manufacturers"][i]===tab);
+  });
+}
+
+function loadAll() {
+  loadComplaints();
+  loadScanLogs();
+  loadStats();
+}
+
+// ── STATS ──────────────────────────────────────
+function loadStats() {
+  const complaints = JSON.parse(localStorage.getItem("complaints")||"[]");
+  const scans      = JSON.parse(localStorage.getItem("scanLogs")||"[]");
+  const pending    = complaints.filter(c=>c.status==="pending").length;
+  const fakeScans  = scans.filter(s=>!s.isGenuine).length;
+
+  document.getElementById("stat-complaints").textContent = complaints.length;
+  document.getElementById("stat-pending").textContent    = pending;
+  document.getElementById("stat-scans").textContent      = scans.length;
+  document.getElementById("stat-fake").textContent       = fakeScans;
+}
+
+// ── COMPLAINTS ─────────────────────────────────
+function loadComplaints() {
+  const complaints = JSON.parse(localStorage.getItem("complaints")||"[]");
+  const tbody = document.getElementById("complaints-table-body");
+
+  if (!complaints.length) {
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty-state">No complaints filed yet.</div></td></tr>`;
+    return;
+  }
+
+  // Show newest first
+  const sorted = [...complaints].reverse();
+  tbody.innerHTML = sorted.map((c,i) => `
+    <tr>
+      <td><code>${c.id}</code></td>
+      <td><code>${c.productId}</code></td>
+      <td style="max-width:200px;">${c.description}</td>
+      <td>${c.location}</td>
+      <td style="font-family:'DM Mono',monospace;font-size:11px;">${new Date(c.timestamp).toLocaleString()}</td>
+      <td><span class="badge ${c.status==='resolved'?'badge-resolved':'badge-pending'}">${c.status}</span></td>
+      <td style="display:flex;gap:6px;flex-wrap:wrap;">
+        ${c.status==='pending'
+          ? `<button class="action-btn action-resolve" onclick="resolveComplaint(${complaints.length-1-i})">✓ Resolve</button>`
+          : ""}
+        <button class="action-btn action-delete" onclick="deleteComplaint(${complaints.length-1-i})">✕</button>
+      </td>
+    </tr>
+  `).join("");
+
+  loadStats();
+}
+
+function resolveComplaint(idx) {
+  const complaints = JSON.parse(localStorage.getItem("complaints")||"[]");
+  if (complaints[idx]) {
+    complaints[idx].status = "resolved";
+    localStorage.setItem("complaints", JSON.stringify(complaints));
+    loadComplaints();
+    showToast("Complaint marked as resolved.");
+  }
+}
+
+function deleteComplaint(idx) {
+  const complaints = JSON.parse(localStorage.getItem("complaints")||"[]");
+  complaints.splice(idx,1);
+  localStorage.setItem("complaints", JSON.stringify(complaints));
+  loadComplaints();
+  showToast("Complaint deleted.");
+}
+
+// ── SCAN LOGS ──────────────────────────────────
+function loadScanLogs() {
+  const logs = JSON.parse(localStorage.getItem("scanLogs")||"[]");
+  const el = document.getElementById("scan-log-content");
+
+  if (!logs.length) {
+    el.innerHTML = `<div class="empty-state">No scans recorded yet.</div>`;
+    return;
+  }
+
+  const recent = [...logs].reverse().slice(0,50);
+  el.innerHTML = recent.map(log => `
+    <div class="scan-item">
+      <span class="badge ${log.isGenuine?'badge-genuine':'badge-fake'}">${log.isGenuine?'Genuine':'Fake'}</span>
+      <code>${log.productId}</code>
+      <span style="color:var(--muted);">📍 ${log.location}</span>
+      <span style="color:var(--muted);font-size:11px;font-family:'DM Mono',monospace;margin-left:auto;">${new Date(log.timestamp).toLocaleString()}</span>
+    </div>
+  `).join("");
+}
+
+// ── ADD MANUFACTURER (on-chain) ───────────────
+async function addManufacturer() {
+  const wallet = document.getElementById("mfr-wallet").value.trim();
+  const name   = document.getElementById("mfr-name").value.trim();
+  const el     = document.getElementById("mfr-result");
+
+  if (!wallet||!name) { showToast("Both wallet and name required."); return; }
+  if (!web3.utils.isAddress(wallet)) { showToast("Invalid wallet address."); return; }
+
+  el.innerHTML = `<span style="color:var(--muted);">Sending transaction…</span>`;
+  try {
+    await contract.methods.addManufacturer(wallet, name).send({ from: userAccount });
+    el.innerHTML = `<span style="color:var(--success);font-weight:600;">✅ Manufacturer "${name}" approved on blockchain.</span>`;
+  } catch(err) {
+    el.innerHTML = `<span style="color:var(--error);">❌ ${err.message}</span>`;
+  }
+}
+
+// ── ADMIN VERIFY ───────────────────────────────
+async function adminVerify() {
+  const pid = document.getElementById("admin-pid").value.trim();
+  const el  = document.getElementById("admin-verify-result");
+  if (!pid) { showToast("Enter a product ID."); return; }
+
+  el.innerHTML = `<span style="color:var(--muted);">Querying blockchain…</span>`;
+  try {
+    const r = await contract.methods.verifyProduct(pid).call();
+    if (!r[0]) {
+      el.innerHTML = `<span style="color:var(--error);font-weight:600;">❌ FAKE — Product not found on blockchain.</span>`;
+    } else {
+      el.innerHTML = `
+        <span style="color:var(--success);font-weight:600;">✅ GENUINE</span><br/>
+        <span style="color:var(--muted);font-size:13px;">
+          <b>Name:</b> ${r[1]} | <b>Mfr:</b> ${r[2]} | <b>Scans:</b> ${r[5]} / ${r[7]} batch units
+          ${r[6] ? ' | <b style="color:var(--warn)">⚠️ SUSPICIOUS</b>' : ''}
+        </span>`;
+    }
+  } catch(err) {
+    el.innerHTML = `<span style="color:var(--error);">Error: ${err.message}</span>`;
+  }
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"),3000);
+}
+</script>
+</body>
+</html>

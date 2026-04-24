@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ChainVerify — Manufacturer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/web3@1.10.0/dist/web3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<style>
+  :root {
+    --primary:#4F6EF7; --primary-dk:#3A56D4; --bg:#F8F9FC; --card:#FFFFFF;
+    --text:#1A1A1A; --muted:#6B7280; --border:#E5E7EB; --success:#22C55E;
+    --success-bg:#F0FDF4; --error:#EF4444; --error-bg:#FEF2F2;
+    --warn:#F59E0B; --shadow:0 2px 12px rgba(0,0,0,0.07); --radius:14px; --radius-sm:8px;
+  }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+  nav { background:var(--card); border-bottom:1px solid var(--border); padding:0 24px; height:60px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+  .nav-logo { font-family:'Syne',sans-serif; font-weight:800; font-size:20px; color:var(--primary); letter-spacing:-0.5px; }
+  .nav-logo span { color:var(--text); }
+  .nav-links { display:flex; gap:8px; }
+  .nav-links a { text-decoration:none; color:var(--muted); font-size:14px; font-weight:500; padding:6px 14px; border-radius:var(--radius-sm); transition:background 0.15s,color 0.15s; }
+  .nav-links a:hover { background:var(--bg); color:var(--text); }
+  .nav-links a.active { background:var(--primary); color:#fff; }
+
+  main { max-width:720px; margin:40px auto; padding:0 16px; }
+  .page-title { font-family:'Syne',sans-serif; font-size:28px; font-weight:800; margin-bottom:6px; letter-spacing:-0.5px; }
+  .page-sub { color:var(--muted); font-size:15px; margin-bottom:28px; }
+
+  .card { background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:24px; margin-bottom:16px; border:1px solid var(--border); }
+  .card-title { font-family:'Syne',sans-serif; font-weight:700; font-size:15px; margin-bottom:20px; color:var(--text); display:flex; align-items:center; gap:8px; }
+
+  .form-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .form-group { display:flex; flex-direction:column; gap:6px; }
+  .form-group.full { grid-column:1/-1; }
+  label { font-size:12px; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:0.4px; }
+  input[type="text"],input[type="number"],input[type="date"],select {
+    padding:10px 12px; border:1.5px solid var(--border); border-radius:var(--radius-sm);
+    font-family:'DM Sans',sans-serif; font-size:14px; color:var(--text); background:var(--bg);
+    outline:none; transition:border-color 0.15s; width:100%;
+  }
+  input:focus,select:focus { border-color:var(--primary); }
+
+  .btn { padding:12px 24px; border-radius:var(--radius-sm); border:none; font-family:'DM Sans',sans-serif; font-size:14px; font-weight:500; cursor:pointer; transition:background 0.15s; }
+  .btn-primary { background:var(--primary); color:#fff; }
+  .btn-primary:hover { background:var(--primary-dk); }
+  .btn-outline { background:transparent; color:var(--primary); border:1.5px solid var(--primary); }
+  .btn-success { background:var(--success); color:#fff; }
+  .btn-full { width:100%; margin-top:16px; }
+
+  /* STATUS BAR */
+  #wallet-status { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted); margin-bottom:20px; padding:10px 16px; background:var(--card); border-radius:var(--radius-sm); border:1px solid var(--border); }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--error); flex-shrink:0; }
+  .dot.connected { background:var(--success); }
+
+  /* TABS */
+  .tabs { display:flex; gap:0; margin-bottom:16px; background:var(--card); border-radius:var(--radius-sm); border:1px solid var(--border); overflow:hidden; }
+  .tab { flex:1; padding:10px; text-align:center; cursor:pointer; font-size:13px; font-weight:500; color:var(--muted); transition:background 0.15s,color 0.15s; border:none; background:transparent; font-family:'DM Sans',sans-serif; }
+  .tab.active { background:var(--primary); color:#fff; }
+
+  /* CSV DROP ZONE */
+  .drop-zone {
+    border:2px dashed var(--border); border-radius:var(--radius-sm); padding:32px;
+    text-align:center; cursor:pointer; transition:border-color 0.15s,background 0.15s;
+    color:var(--muted); font-size:14px;
+  }
+  .drop-zone:hover,.drop-zone.drag { border-color:var(--primary); background:#EEF1FE; color:var(--primary); }
+  .drop-zone input { display:none; }
+
+  /* CSV PREVIEW TABLE */
+  .csv-table { width:100%; border-collapse:collapse; font-size:13px; margin-top:16px; }
+  .csv-table th { background:var(--bg); padding:8px 10px; text-align:left; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:0.4px; color:var(--muted); border-bottom:1px solid var(--border); }
+  .csv-table td { padding:8px 10px; border-bottom:1px solid var(--border); font-family:'DM Mono',monospace; font-size:12px; }
+  .csv-table tr:last-child td { border-bottom:none; }
+  .status-badge { display:inline-block; padding:2px 8px; border-radius:100px; font-size:11px; font-weight:600; }
+  .badge-pending { background:#F3F4F6; color:var(--muted); }
+  .badge-ok { background:var(--success-bg); color:var(--success); }
+  .badge-err { background:var(--error-bg); color:var(--error); }
+
+  /* QR DISPLAY */
+  .qr-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(160px,1fr)); gap:12px; margin-top:16px; }
+  .qr-item { background:var(--bg); border-radius:var(--radius-sm); padding:12px; text-align:center; border:1px solid var(--border); }
+  .qr-item canvas { max-width:100%; border-radius:4px; }
+  .qr-label { font-family:'DM Mono',monospace; font-size:11px; color:var(--muted); margin-top:6px; word-break:break-all; }
+  .qr-download { display:block; margin-top:6px; font-size:11px; color:var(--primary); cursor:pointer; text-decoration:underline; }
+
+  /* LOADER */
+  .loader { display:inline-block; width:16px; height:16px; border:2px solid #E5E7EB; border-top-color:var(--primary); border-radius:50%; animation:spin 0.7s linear infinite; vertical-align:middle; margin-right:6px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* PROGRESS */
+  .progress-bar-wrap { background:var(--border); border-radius:100px; height:6px; margin-top:10px; overflow:hidden; }
+  .progress-bar { height:6px; background:var(--primary); border-radius:100px; transition:width 0.3s; }
+
+  /* LOG */
+  .log-item { font-size:13px; padding:6px 0; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:8px; font-family:'DM Mono',monospace; }
+  .log-item:last-child { border-bottom:none; }
+
+  #toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%) translateY(80px); background:var(--text); color:#fff; padding:11px 20px; border-radius:100px; font-size:14px; z-index:999; transition:transform 0.3s; pointer-events:none; }
+  #toast.show { transform:translateX(-50%) translateY(0); }
+
+  @media(max-width:480px){ .form-grid { grid-template-columns:1fr; } main { margin:20px auto; } }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">Chain<span>Verify</span></div>
+  <div class="nav-links">
+    <a href="index.html">Verify</a>
+    <a href="manufacturer.html" class="active">Manufacturer</a>
+    <a href="admin.html">Admin</a>
+  </div>
+</nav>
+
+<main>
+  <h1 class="page-title">Manufacturer Dashboard</h1>
+  <p class="page-sub">Register products on blockchain and generate secure QR codes.</p>
+
+  <div id="wallet-status">
+    <div class="dot" id="wallet-dot"></div>
+    <span id="wallet-text">Connecting to MetaMask…</span>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('single')">➕ Add Product</button>
+    <button class="tab" onclick="switchTab('bulk')">📂 Bulk CSV Upload</button>
+    <button class="tab" onclick="switchTab('supply')">🔗 Supply Chain</button>
+    <button class="tab" onclick="switchTab('qrcodes')">📱 QR Codes</button>
+  </div>
+
+  <!-- ── TAB 1: SINGLE PRODUCT ── -->
+  <div id="tab-single">
+    <div class="card">
+      <div class="card-title">
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        Register New Product
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Product ID *</label>
+          <input type="text" id="s-id" placeholder="e.g. PROD-001"/>
+        </div>
+        <div class="form-group">
+          <label>Product Name *</label>
+          <input type="text" id="s-name" placeholder="e.g. Paracetamol 500mg"/>
+        </div>
+        <div class="form-group">
+          <label>Manufacturer Name *</label>
+          <input type="text" id="s-mfr" placeholder="Your company name"/>
+        </div>
+        <div class="form-group">
+          <label>Batch Number *</label>
+          <input type="text" id="s-batch" placeholder="e.g. BATCH-2024-A1"/>
+        </div>
+        <div class="form-group">
+          <label>Manufacture Date</label>
+          <input type="date" id="s-mdate"/>
+        </div>
+        <div class="form-group">
+          <label>Expiry Date</label>
+          <input type="date" id="s-edate"/>
+        </div>
+        <div class="form-group">
+          <label>Batch Quantity *</label>
+          <input type="number" id="s-qty" placeholder="e.g. 1000" min="1"/>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="addSingleProduct()">
+        ⛓ Register on Blockchain
+      </button>
+      <div id="single-result" style="margin-top:14px;"></div>
+    </div>
+  </div>
+
+  <!-- ── TAB 2: BULK CSV ── -->
+  <div id="tab-bulk" style="display:none;">
+    <div class="card">
+      <div class="card-title">📂 Bulk Upload via CSV</div>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:16px;">
+        CSV must have columns: <code style="font-family:'DM Mono',monospace;font-size:12px;background:var(--bg);padding:2px 6px;border-radius:4px;">productId, productName, manufacturerName, batchNumber, manufactureDate, expiryDate, batchQuantity</code>
+      </p>
+
+      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('csv-file').click()"
+           ondragover="event.preventDefault();this.classList.add('drag')"
+           ondragleave="this.classList.remove('drag')"
+           ondrop="handleCsvDrop(event)">
+        <div style="font-size:32px;margin-bottom:8px;">📄</div>
+        <div>Click to select CSV file or drag &amp; drop here</div>
+        <input type="file" id="csv-file" accept=".csv" onchange="handleCsvFile(this.files[0])"/>
+      </div>
+
+      <div id="csv-preview" style="display:none;overflow-x:auto;margin-top:16px;"></div>
+      <div id="csv-actions" style="display:none;margin-top:16px;display:none;">
+        <div id="bulk-progress-text" style="font-size:13px;color:var(--muted);margin-bottom:6px;"></div>
+        <div class="progress-bar-wrap"><div class="progress-bar" id="bulk-progress" style="width:0%"></div></div>
+        <button class="btn btn-primary btn-full" id="bulk-upload-btn" onclick="startBulkUpload()" style="margin-top:12px;">
+          ⬆️ Upload All to Blockchain
+        </button>
+      </div>
+      <div id="bulk-log" style="margin-top:14px;"></div>
+    </div>
+  </div>
+
+  <!-- ── TAB 3: SUPPLY CHAIN ── -->
+  <div id="tab-supply" style="display:none;">
+    <div class="card">
+      <div class="card-title">🔗 Add Supply Chain Step</div>
+      <div class="form-grid">
+        <div class="form-group full">
+          <label>Product ID *</label>
+          <input type="text" id="sc-id" placeholder="Product ID this step belongs to"/>
+        </div>
+        <div class="form-group">
+          <label>Role *</label>
+          <select id="sc-role">
+            <option>Warehouse</option>
+            <option>Distributor</option>
+            <option>Retailer</option>
+            <option>Quality Control</option>
+            <option>Customs</option>
+            <option>Other</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Location *</label>
+          <input type="text" id="sc-loc" placeholder="City, State"/>
+        </div>
+        <div class="form-group">
+          <label>Date</label>
+          <input type="date" id="sc-date"/>
+        </div>
+        <div class="form-group full">
+          <label>Notes</label>
+          <input type="text" id="sc-notes" placeholder="Optional additional info"/>
+        </div>
+      </div>
+      <button class="btn btn-primary btn-full" onclick="addSupplyStep()">
+        ⛓ Add Step to Blockchain
+      </button>
+      <div id="supply-result" style="margin-top:14px;"></div>
+    </div>
+  </div>
+
+  <!-- ── TAB 4: QR CODES ── -->
+  <div id="tab-qrcodes" style="display:none;">
+    <div class="card">
+      <div class="card-title">📱 Generate QR Codes</div>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">
+        Enter one or more product IDs (one per line) to generate secure encoded QR codes.
+      </p>
+      <textarea id="qr-ids" style="width:100%;border:1.5px solid var(--border);border-radius:8px;padding:10px 12px;font-family:'DM Mono',monospace;font-size:13px;min-height:80px;background:var(--bg);outline:none;" placeholder="PROD-001&#10;PROD-002&#10;PROD-003"></textarea>
+      <button class="btn btn-primary btn-full" onclick="generateQRCodes()" style="margin-top:12px;">📱 Generate QR Codes</button>
+      <div class="qr-grid" id="qr-grid"></div>
+    </div>
+  </div>
+</main>
+
+<div id="toast"></div>
+
+<script src="app.js"></script>
+<script>
+// ─────────────────────────────────────────────
+//  MANUFACTURER-SPECIFIC JS
+// ─────────────────────────────────────────────
+
+let web3, contract, userAccount;
+let csvData = [];
+
+// ── INIT ──────────────────────────────────────
+window.addEventListener("load", async () => {
+  if (typeof window.ethereum === "undefined") {
+    setStatus(false, "MetaMask not found. Install MetaMask to use this dashboard.");
+    return;
+  }
+  try {
+    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    userAccount = accounts[0];
+    web3 = new Web3(window.ethereum);
+    contract = new web3.eth.Contract(CONTRACT_ABI, CONTRACT_ADDRESS);
+    setStatus(true, `Connected: ${userAccount.slice(0,6)}…${userAccount.slice(-4)}`);
+    window.ethereum.on("accountsChanged", a => { userAccount = a[0]; setStatus(true, `Connected: ${userAccount.slice(0,6)}…${userAccount.slice(-4)}`); });
+  } catch (e) {
+    setStatus(false, "MetaMask connection refused.");
+  }
+});
+
+function setStatus(ok, msg) {
+  document.getElementById("wallet-dot").className = "dot" + (ok ? " connected" : "");
+  document.getElementById("wallet-text").textContent = msg;
+}
+
+// ── TAB SWITCHING ─────────────────────────────
+function switchTab(tab) {
+  ["single","bulk","supply","qrcodes"].forEach(t => {
+    document.getElementById("tab-"+t).style.display = t===tab ? "block" : "none";
+  });
+  document.querySelectorAll(".tab").forEach((el,i) => {
+    el.classList.toggle("active", ["single","bulk","supply","qrcodes"][i] === tab);
+  });
+}
+
+// ── ADD SINGLE PRODUCT ────────────────────────
+async function addSingleProduct() {
+  const id    = document.getElementById("s-id").value.trim();
+  const name  = document.getElementById("s-name").value.trim();
+  const mfr   = document.getElementById("s-mfr").value.trim();
+  const batch = document.getElementById("s-batch").value.trim();
+  const mdate = document.getElementById("s-mdate").value;
+  const edate = document.getElementById("s-edate").value;
+  const qty   = parseInt(document.getElementById("s-qty").value);
+
+  if (!id||!name||!mfr||!batch||!qty) { showToast("Fill all required fields."); return; }
+
+  const el = document.getElementById("single-result");
+  el.innerHTML = `<span class="loader"></span> Sending to blockchain…`;
+
+  try {
+    await contract.methods.addProduct(id, name, mfr, batch, mdate||"N/A", edate||"N/A", qty)
+      .send({ from: userAccount });
+    el.innerHTML = `<div style="background:var(--success-bg);border:1.5px solid #86EFAC;border-radius:8px;padding:14px;font-size:14px;color:var(--success);font-weight:600;">✅ Product "${name}" registered on blockchain!</div>`;
+    // Auto-generate QR
+    switchTab("qrcodes");
+    document.getElementById("qr-ids").value = id;
+    generateQRCodes();
+  } catch (err) {
+    el.innerHTML = `<div style="background:var(--error-bg);border:1.5px solid #FCA5A5;border-radius:8px;padding:14px;font-size:14px;color:var(--error);">❌ Error: ${err.message}</div>`;
+  }
+}
+
+// ── CSV HANDLING ──────────────────────────────
+function handleCsvDrop(e) {
+  e.preventDefault();
+  document.getElementById("drop-zone").classList.remove("drag");
+  const file = e.dataTransfer.files[0];
+  if (file) handleCsvFile(file);
+}
+
+function handleCsvFile(file) {
+  if (!file) return;
+  Papa.parse(file, {
+    header: true,
+    skipEmptyLines: true,
+    complete: (results) => {
+      csvData = results.data;
+      renderCsvPreview(csvData);
+    }
+  });
+}
+
+function renderCsvPreview(data) {
+  if (!data.length) { showToast("CSV is empty or invalid."); return; }
+
+  let rows = data.slice(0,10).map((row,i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td>${row.productId||''}</td>
+      <td>${row.productName||''}</td>
+      <td>${row.manufacturerName||''}</td>
+      <td>${row.batchNumber||''}</td>
+      <td>${row.batchQuantity||''}</td>
+      <td><span class="status-badge badge-pending">Pending</span></td>
+    </tr>
+  `).join("");
+
+  if (data.length > 10) rows += `<tr><td colspan="7" style="text-align:center;color:var(--muted);font-size:12px;padding:8px;">…and ${data.length-10} more rows</td></tr>`;
+
+  document.getElementById("csv-preview").style.display = "block";
+  document.getElementById("csv-preview").innerHTML = `
+    <table class="csv-table">
+      <thead><tr><th>#</th><th>Product ID</th><th>Name</th><th>Manufacturer</th><th>Batch</th><th>Qty</th><th>Status</th></tr></thead>
+      <tbody id="csv-tbody">${rows}</tbody>
+    </table>
+  `;
+  document.getElementById("csv-actions").style.display = "block";
+}
+
+async function startBulkUpload() {
+  if (!csvData.length) { showToast("No CSV loaded."); return; }
+  if (!web3||!contract) { showToast("Connect MetaMask first."); return; }
+
+  const btn = document.getElementById("bulk-upload-btn");
+  btn.disabled = true;
+  const logEl = document.getElementById("bulk-log");
+  logEl.innerHTML = "";
+
+  const rows = document.querySelectorAll("#csv-tbody tr");
+  let success=0, failed=0;
+
+  for (let i=0; i<csvData.length; i++) {
+    const row = csvData[i];
+    const progressPct = Math.round(((i+1)/csvData.length)*100);
+    document.getElementById("bulk-progress").style.width = progressPct+"%";
+    document.getElementById("bulk-progress-text").textContent = `Processing ${i+1} of ${csvData.length}…`;
+
+    // Update table badge
+    if (rows[i]) {
+      const badge = rows[i].querySelector(".status-badge");
+      if (badge) { badge.textContent = "⏳ Sending…"; badge.className = "status-badge badge-pending"; }
+    }
+
+    try {
+      await contract.methods.addProduct(
+        row.productId?.trim()||"",
+        row.productName?.trim()||"",
+        row.manufacturerName?.trim()||"",
+        row.batchNumber?.trim()||"",
+        row.manufactureDate?.trim()||"N/A",
+        row.expiryDate?.trim()||"N/A",
+        parseInt(row.batchQuantity)||1
+      ).send({ from: userAccount });
+
+      success++;
+      if (rows[i]) {
+        const badge = rows[i].querySelector(".status-badge");
+        if (badge) { badge.textContent = "✅ Done"; badge.className = "status-badge badge-ok"; }
+      }
+      logEl.innerHTML += `<div class="log-item"><span style="color:var(--success);">✅</span> ${row.productId} — registered</div>`;
+    } catch (err) {
+      failed++;
+      if (rows[i]) {
+        const badge = rows[i].querySelector(".status-badge");
+        if (badge) { badge.textContent = "❌ Error"; badge.className = "status-badge badge-err"; }
+      }
+      logEl.innerHTML += `<div class="log-item"><span style="color:var(--error);">❌</span> ${row.productId} — ${err.message.split('\n')[0]}</div>`;
+    }
+  }
+
+  document.getElementById("bulk-progress-text").textContent = `Done: ${success} registered, ${failed} failed.`;
+  btn.disabled = false;
+  showToast(`Bulk upload complete: ${success} added, ${failed} failed.`);
+}
+
+// ── ADD SUPPLY STEP ───────────────────────────
+async function addSupplyStep() {
+  const id    = document.getElementById("sc-id").value.trim();
+  const role  = document.getElementById("sc-role").value;
+  const loc   = document.getElementById("sc-loc").value.trim();
+  const date  = document.getElementById("sc-date").value;
+  const notes = document.getElementById("sc-notes").value.trim();
+
+  if (!id||!loc) { showToast("Product ID and location are required."); return; }
+
+  const el = document.getElementById("supply-result");
+  el.innerHTML = `<span class="loader"></span> Adding step to blockchain…`;
+
+  try {
+    await contract.methods.addSupplyStep(id, role, loc, date||new Date().toISOString().split("T")[0], notes)
+      .send({ from: userAccount });
+    el.innerHTML = `<div style="background:var(--success-bg);border:1.5px solid #86EFAC;border-radius:8px;padding:14px;font-size:14px;color:var(--success);font-weight:600;">✅ Supply step "${role}" added for ${id}!</div>`;
+  } catch (err) {
+    el.innerHTML = `<div style="background:var(--error-bg);border:1.5px solid #FCA5A5;border-radius:8px;padding:14px;font-size:14px;color:var(--error);">❌ ${err.message}</div>`;
+  }
+}
+
+// ── QR CODE GENERATION ────────────────────────
+function generateQRCodes() {
+  const ids = document.getElementById("qr-ids").value.trim().split("\n").map(s=>s.trim()).filter(Boolean);
+  if (!ids.length) { showToast("Enter at least one product ID."); return; }
+
+  const grid = document.getElementById("qr-grid");
+  grid.innerHTML = "";
+
+  ids.forEach(id => {
+    // Encode: prefix "CV:" + base64 of product ID
+    const payload = "CV:" + btoa(id);
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "qr-item";
+
+    const canvas = document.createElement("canvas");
+    wrapper.appendChild(canvas);
+
+    const label = document.createElement("div");
+    label.className = "qr-label";
+    label.textContent = id;
+    wrapper.appendChild(label);
+
+    const dl = document.createElement("a");
+    dl.className = "qr-download";
+    dl.textContent = "⬇ Download";
+    wrapper.appendChild(dl);
+
+    grid.appendChild(wrapper);
+
+    QRCode.toCanvas(canvas, payload, { width: 140, margin: 1, color: { dark:"#1A1A1A", light:"#FFFFFF" } }, (err) => {
+      if (!err) {
+        dl.href = canvas.toDataURL("image/png");
+        dl.download = `qr_${id}.png`;
+      }
+    });
+  });
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 3000);
+}
+</script>
+</body>
+</html>
